@@ -95,6 +95,18 @@ def unique_name(prefix: str, counter: int) -> str:
     return f"{safe}_{counter}"
 
 
+def script_pattern(pattern: str) -> str:
+    """Protect regex commas from Surge's option parser, keeping backslashes intact."""
+    value = pattern.strip()
+    if "," not in value:
+        return value
+    if '"' in value:
+        if re.fullmatch(r'"[^"]*"', value):
+            return value
+        raise BuildError(f"cannot safely quote script pattern: {value!r}")
+    return f'"{value}"'
+
+
 def convert_qx_line(
     line: str,
     app_name: str,
@@ -129,7 +141,7 @@ def convert_qx_line(
         requires_body = "true" if content_kind.lower() == "body" else "false"
         script_type = "http-request" if direction.lower() == "request" else "http-response"
         value = (
-            f"{name} = type={script_type}, pattern={pattern.strip()}, "
+            f"{name} = type={script_type}, pattern={script_pattern(pattern)}, "
             f"requires-body={requires_body}, max-size=-1, timeout=60, "
             f"script-path={script_url}"
         )
@@ -145,7 +157,7 @@ def convert_qx_line(
         counters["script"] += 1
         name = unique_name(app_name, counters["script"])
         value = (
-            f"{name} = type=http-response, pattern={pattern.strip()}, "
+            f"{name} = type=http-response, pattern={script_pattern(pattern)}, "
             f"requires-body=true, max-size=-1, timeout=60, "
             f"script-path={script_url}"
         )

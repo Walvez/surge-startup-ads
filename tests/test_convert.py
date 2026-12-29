@@ -38,6 +38,47 @@ class ConvertTests(unittest.TestCase):
         self.assertIn("hostname = %APPEND% ads.example.com, api.example.com, static.example.com", module)
         self.assertNotIn("Build warnings", module)
 
+    def test_script_quantifiers_keep_their_comma_and_backslashes(self):
+        source = FIXTURE.with_name("StartUpAds.script-commas.conf").read_text(encoding="utf-8")
+        module, stats = build_module(self.config, "fixture://commas", source)
+        self.assertEqual(stats["scripts"], 2)
+        patterns = [line.split(" url ")[0] for line in source.splitlines() if " url " in line]
+        for pattern in patterns:
+            self.assertIn(f'pattern="{pattern}", requires-body=true,', module)
+
+    def test_script_options_quote_commas_only_once(self):
+        for action, kind, body in (
+            ("script-request-header", "http-request", "false"),
+            ("script-request-body", "http-request", "true"),
+            ("script-response-header", "http-response", "false"),
+            ("script-response-body", "http-response", "true"),
+            ("script-analyze-echo-response", "http-response", "true"),
+        ):
+            for pattern, expected in (
+                (r"^https:\/\/example\.com\/a,b", r'"^https:\/\/example\.com\/a,b"'),
+                (r'"^https:\/\/example\.com\/\d{2,}"', r'"^https:\/\/example\.com\/\d{2,}"'),
+                (r"^https:\/\/example\.com\/\d+", r"^https:\/\/example\.com\/\d+"),
+            ):
+                with self.subTest(action=action, pattern=pattern):
+                    section, line, warning = convert_qx_line(
+                        f"{pattern} url {action} https://example.com/a.js", "app", {"script": 0}
+                    )
+                    self.assertIsNone(warning)
+                    self.assertEqual(section, "Script")
+                    self.assertEqual(
+                        line,
+                        f"app_1 = type={kind}, pattern={expected}, requires-body={body}, "
+                        "max-size=-1, timeout=60, script-path=https://example.com/a.js",
+                    )
+
+    def test_unbalanced_quote_in_comma_pattern_fails_build(self):
+        with self.assertRaises(BuildError):
+            convert_qx_line(
+                r'"^https:\/\/example\.com\/a,b url script-response-body https://example.com/a.js',
+                "app",
+                {"script": 0},
+            )
+
     def test_echo_response_is_embedded_as_map_local(self):
         section, line, warning = convert_qx_line(
             r"^https?:\/\/example\.com\/ads url echo-response text/json echo-response https://example.com/empty.json",

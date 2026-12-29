@@ -19,10 +19,7 @@ surge-startup-ads/
 
 Only one root `AGENTS.md` is needed.
 
-Open Codex with:
-```text
-~/Desktop/surge-startup-ads
-```
+Open the root of the `surge-startup-ads` checkout in Codex. If it is nested in another project, select the directory containing this repository's own `.git` and `AGENTS.md`.
 
 First message:
 ```text
